@@ -1,0 +1,200 @@
+(function () {
+  "use strict";
+  var D = window.KX, LS = "kayoux-v1", app = document.getElementById("app"), G = null;
+  var MAX = [0, 0, 0, 0, 0];
+  D.Q.forEach(function (q) {for (var j = 0; j < 5; j++) MAX[j] += Math.max.apply(null, q.a.map(function (x) {return x[1][j];}));});
+
+  function h(tag, a) {
+    var n = document.createElement(tag);
+    for (var k in (a || {})) {
+      if (k === "text") n.textContent = a[k];
+      else if (k === "on") for (var e in a.on) n.addEventListener(e, a.on[e]);
+      else n.setAttribute(k, a[k]);
+    }
+    for (var i = 2; i < arguments.length; i++) {var c = arguments[i]; if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);}
+    return n;
+  }
+  function blank() {return {tests: 0, types: {}, badges: {}, backs: 0, best: [0, 0, 0, 0, 0]};}
+  function load() {try {return Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || "{}"));} catch (e) {return blank();}}
+  var S = load();
+  function save() {try {localStorage.setItem(LS, JSON.stringify(S));} catch (e) {} TP.sync(S);}
+  function toast(t) {var d = h("div", {class: "toast", role: "status", text: t}); document.getElementById("toasts").appendChild(d); setTimeout(function () {d.remove();}, 4500);}
+  function show() {app.textContent = ""; for (var i = 0; i < arguments.length; i++) app.appendChild(arguments[i]); window.scrollTo(0, 0);}
+
+  /* ---------- calcul ---------- */
+  function stats(ans) {
+    var s = [0, 0, 0, 0, 0];
+    ans.forEach(function (a, i) {D.Q[i].a[a][1].forEach(function (v, j) {s[j] += v;});});
+    return s.map(function (v, j) {return Math.round(100 * v / MAX[j]);});
+  }
+  function dist(a, b) {var d = 0; for (var j = 0; j < 5; j++) d += Math.pow(a[j] - b[j], 2); return Math.sqrt(d);}
+  function mean(a) {return a.reduce(function (s, v) {return s + v;}, 0) / a.length;}
+  function cos(a, b) {var d = 0; for (var j = 0; j < 5; j++) d += a[j] * b[j]; return d / ((Math.hypot.apply(null, a) * Math.hypot.apply(null, b)) || 1);}
+  function typeOf(st) {   // profil plat = Gravier ; sinon le type dont la forme de profil ressemble le plus
+    var gravier = D.T[D.T.length - 1];
+    if (Math.max.apply(null, st) - Math.min.apply(null, st) < 22) return gravier;
+    var m = mean(st), c = st.map(function (v) {return v - m;}), best = D.T[0], bs = -9;
+    D.T.slice(0, -1).forEach(function (t) {var tm = mean(t.p), s = cos(c, t.p.map(function (v) {return v - tm;})); if (s > bs) {bs = s; best = t;}});
+    return best;
+  }
+  function top(st) {return st.indexOf(Math.max.apply(null, st));}
+  function weight(st) {var kg = Math.round(0.05 * Math.pow(10, st[4] / 20)); return kg < 1000 ? Math.max(1, kg) + " kg" : (kg / 1000).toFixed(1).replace(".", ",") + " t";}
+
+  /* ---------- écrans ---------- */
+  var LAKE = '<svg viewBox="0 0 520 160" aria-hidden="true"><line class="water" x1="0" y1="120" x2="520" y2="120"/>'
+    + '<ellipse class="rip r1" cx="140" cy="122" rx="46" ry="9"/><ellipse class="rip r2" cx="262" cy="122" rx="40" ry="8"/><ellipse class="rip r3" cx="360" cy="122" rx="34" ry="7"/><ellipse class="rip r4" cx="432" cy="122" rx="30" ry="6"/>'
+    + '<ellipse class="stone" cx="0" cy="0" rx="14" ry="6"/></svg>';
+  function home() {
+    G = null;
+    var lake = h("div", {class: "lake"}); lake.innerHTML = LAKE;
+    show(h("section", {class: "hero"}, lake,
+      h("h1", {text: "Quel kayoux es-tu vraiment ?"}),
+      h("p", {text: "Galet à ricochets, menhir, caillou de compagnie ou montagne ? Neuf questions, zéro science et une vérité minérale. Fais le test seul, ou à plusieurs en te passant le téléphone, pour savoir qui est le plus gros caillou du groupe."}),
+      h("div", {class: "cta"},
+        h("button", {text: "Je passe le test", on: {click: function () {start(false);}}}),
+        h("button", {class: "ghost", text: "À plusieurs", on: {click: setup}}),
+        h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}))));
+  }
+  function setup() {
+    var names = ["", ""], list = h("ul", {class: "plist"});
+    function draw() {
+      list.textContent = "";
+      names.forEach(function (n, i) {
+        var inp = h("input", {type: "text", maxlength: "16", placeholder: "Prénom du joueur " + (i + 1), "aria-label": "Prénom du joueur " + (i + 1), value: n});
+        inp.addEventListener("input", function () {names[i] = inp.value;});
+        var li = h("li", {}, inp);
+        if (names.length > 2) li.appendChild(h("button", {class: "out sm", type: "button", "aria-label": "Retirer ce joueur", text: "✕", on: {click: function () {names.splice(i, 1); draw();}}}));
+        list.appendChild(li);
+      });
+      add.hidden = names.length >= 8;
+    }
+    var add = h("button", {class: "out sm", type: "button", text: "+ Ajouter un joueur", on: {click: function () {names.push(""); draw();}}});
+    var err = h("p", {class: "hint", role: "alert"});
+    var go = h("button", {text: "Lancer la partie", on: {click: function () {
+      var clean = names.map(function (n, i) {return n.trim() || "Joueur " + (i + 1);});
+      if (new Set(clean.map(function (n) {return n.toLowerCase();})).size < clean.length) {err.textContent = "Chaque joueur a besoin d’un prénom différent."; return;}
+      start(true, clean);
+    }}});
+    draw();
+    show(h("section", {class: "card"}, h("h2", {text: "Plusieurs kayoux, un seul téléphone"}),
+      h("p", {class: "hint", text: "2 à 8 joueurs. Chacun répond à son tour sans regarder les autres. Le comparatif arrive à la fin."}),
+      list, add, err, h("div", {class: "row"}, go, h("button", {class: "out", text: "Retour", on: {click: home}}))));
+  }
+  function start(multi, names) {
+    G = {multi: multi, players: (names || ["Toi"]).map(function (n) {return {name: n, ans: []};}), pi: 0};
+    multi ? pass() : quiz();
+  }
+  function pass() {
+    var p = G.players[G.pi];
+    show(h("section", {class: "card"}, h("h2", {text: "Joueur " + (G.pi + 1) + " sur " + G.players.length}),
+      h("p", {class: "q", text: "Passe le téléphone à " + p.name + "."}),
+      h("p", {class: "hint", text: "Les autres, regardez ailleurs. Un caillou, par exemple."}),
+      h("div", {class: "row"}, h("button", {text: "C’est moi, " + p.name, on: {click: quiz}}))));
+  }
+  function quiz() {
+    var p = G.players[G.pi], qi = p.ans.length, q = D.Q[qi];
+    var prog = h("div", {class: "prog", role: "img", "aria-label": "Question " + (qi + 1) + " sur " + D.Q.length});
+    D.Q.forEach(function (_, i) {prog.appendChild(h("i", {class: i <= qi ? "d" : ""}));});
+    var ans = h("div", {class: "ans"});
+    q.a.forEach(function (a, i) {ans.appendChild(h("button", {text: a[0], on: {click: function () {p.ans.push(i); p.ans.length === D.Q.length ? finishPlayer() : quiz();}}}));});
+    var back = h("button", {class: "out sm", text: "← Revenir", on: {click: function () {p.ans.pop(); S.backs++; save(); quiz();}}});
+    back.hidden = qi === 0;
+    show(h("section", {class: "card"}, prog, G.multi ? h("div", {class: "who", text: p.name}) : null, h("h2", {class: "q", text: q.q}), ans, h("div", {class: "row"}, back)));
+  }
+  function finishPlayer() {
+    var p = G.players[G.pi];
+    p.st = stats(p.ans); p.type = typeOf(p.st);
+    if (G.multi && G.pi < G.players.length - 1) {G.pi++; pass(); return;}
+    finishGame();
+  }
+  function finishGame() {
+    G.players.forEach(function (p) {
+      S.tests++; S.types[p.type.id] = (S.types[p.type.id] || 0) + 1;
+      p.st.forEach(function (v, j) {if (v > S.best[j]) S.best[j] = v;});
+    });
+    var ctx = {S: S, P: G.players, multi: G.multi}, fresh = [];
+    D.B.forEach(function (b) {if (!S.badges[b.id] && b.t(ctx)) {S.badges[b.id] = new Date().toISOString(); fresh.push(b);}});
+    save();
+    fresh.forEach(function (b, i) {setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 700 + i * 900);});
+    G.multi ? compare() : single(G.players[0]);
+  }
+
+  /* ---------- résultats ---------- */
+  function bars(st) {
+    var box = h("div", {class: "bars"});
+    D.STATS.forEach(function (s, j) {
+      var fill = h("i", {style: "--c:" + s.c});
+      box.appendChild(h("div", {class: "bar"}, h("span", {text: s.l}), h("div", {class: "t", role: "img", "aria-label": s.l + " " + st[j] + " %"}, fill), h("span", {text: st[j] + " %"})));
+      setTimeout(function () {fill.style.width = st[j] + "%";}, 80 + j * 90);
+    });
+    return box;
+  }
+  function card(p) {
+    var t = p.type, st = p.st;
+    return h("section", {class: "card"},
+      h("div", {class: "spec"},
+        h("div", {class: "blob", style: "background:" + t.c + ";border-radius:" + t.r, "aria-hidden": "true", text: t.e}),
+        h("div", {}, h("h2", {text: p.name + " est…"}), h("h3", {text: t.n}), h("p", {class: "tag", text: t.tag}))),
+      h("ul", {class: "facts"},
+        h("li", {}, "Ricochets au lancer : ", h("b", {text: String(Math.round(st[1] * 0.12))})),
+        h("li", {}, "Poids estimé : ", h("b", {text: weight(st)})),
+        h("li", {}, "Âge estimé : ", h("b", {text: Math.round((st[0] + st[2]) * 2.5) + " millions d’années"})),
+        h("li", {}, "Habitat : ", h("b", {text: t.h}))),
+      h("p", {class: "desc", text: t.d}), bars(st),
+      h("p", {class: "verdict", text: D.VERDICT[top(st)]}), h("p", {class: "sign", text: "Signe particulier : " + t.s}));
+  }
+  function shareBtn(text) {
+    return h("button", {class: "ghost", text: "Partager", on: {click: function () {
+      var msg = text + " " + location.href;
+      if (navigator.share) navigator.share({text: msg}).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(msg).then(function () {toast("Texte copié.");});
+    }}});
+  }
+  function single(p) {
+    show(card(p), h("div", {class: "row"},
+      h("button", {text: "Refaire le test", on: {click: function () {start(false);}}}),
+      shareBtn("Je suis " + p.type.n + " : " + p.type.tag),
+      h("button", {class: "ghost", text: "À plusieurs", on: {click: setup}}),
+      h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}})));
+  }
+  function compare() {
+    var P = G.players, awards = h("div", {class: "awards"});
+    D.STATS.forEach(function (s, j) {
+      var w = P.reduce(function (a, b) {return b.st[j] > a.st[j] ? b : a;});
+      awards.appendChild(h("div", {class: "aw"}, h("b", {text: s.award.split(" : ")[0]}), h("span", {text: w.name + " (" + w.st[j] + " %) : " + s.award.split(" : ")[1]})));
+    });
+    var close = null, far = null, cd = 1e9, fd = -1;
+    for (var i = 0; i < P.length; i++) for (var k = i + 1; k < P.length; k++) {
+      var d = dist(P[i].st, P[k].st);
+      if (d < cd) {cd = d; close = [P[i], P[k]];}
+      if (d > fd) {fd = d; far = [P[i], P[k]];}
+    }
+    awards.appendChild(h("div", {class: "aw"}, h("b", {text: "Le cairn"}), h("span", {text: close[0].name + " et " + close[1].name + " s’empilent parfaitement."})));
+    awards.appendChild(h("div", {class: "aw"}, h("b", {text: "L’avalanche"}), h("span", {text: far[0].name + " et " + far[1].name + " ne sont pas du même terrain."})));
+    var list = P.map(function (p) {return h("details", {class: "pl"}, h("summary", {text: p.type.e + " " + p.name + " : " + p.type.n}), card(p));});
+    var summary = P.map(function (p) {return p.name + " = " + p.type.n;}).join(", ");
+    show(h("section", {class: "card"}, h("h2", {text: "Le comparatif de la carrière"}),
+      h("p", {class: "hint", text: P.length + " joueurs, " + P.length + " kayoux. Ouvre chaque fiche pour voir les stats détaillées."}), awards),
+      h("section", {}, list),
+      h("div", {class: "row"}, h("button", {text: "Rejouer", on: {click: function () {start(true, P.map(function (p) {return p.name;}));}}}),
+        shareBtn("Notre carrière : " + summary + "."),
+        h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}),
+        h("button", {class: "ghost", text: "Accueil", on: {click: home}})));
+  }
+  function trophies() {
+    var got = Object.keys(S.badges).length, grid = h("div", {class: "badges"}), coll = h("div", {class: "coll"});
+    D.B.forEach(function (b) {
+      var on = !!S.badges[b.id];
+      grid.appendChild(h("div", {class: "badge" + (on ? "" : " lock")}, h("div", {class: "i", text: b.i}), h("b", {text: b.n}), h("small", {text: on ? "Obtenu" : b.d})));
+    });
+    D.T.forEach(function (t) {coll.appendChild(h("span", {class: S.types[t.id] ? "" : "no", title: S.types[t.id] ? t.n : "À découvrir", text: t.e}));});
+    var rec = D.STATS.map(function (s, j) {return s.l + " " + S.best[j] + " %";}).join(" · ");
+    show(h("section", {class: "card"}, h("h2", {text: "Mes succès : " + got + " / " + D.B.length}),
+      h("p", {class: "hint", text: "Gardés sur cet appareil. Ils rejoindront ton passeport Toujours Positif."}), grid),
+      h("section", {class: "card"}, h("h2", {text: "Ma collection de kayoux"}), h("p", {class: "hint", text: Object.keys(S.types).length + " / " + D.T.length + " types découverts"}), coll,
+        h("h2", {style: "margin-top:20px", text: "Mes records"}), h("p", {class: "hint", text: S.tests ? rec : "Aucun record pour l’instant."})),
+      h("div", {class: "row"}, h("button", {text: "Accueil", on: {click: home}})));
+  }
+  document.getElementById("home").addEventListener("click", function (e) {e.preventDefault(); home();});
+  home();
+})();
