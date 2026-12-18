@@ -16,8 +16,8 @@
   }
   function blank() {return {tests: 0, types: {}, badges: {}, backs: 0, best: [0, 0, 0, 0, 0]};}
   function load() {try {return Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || "{}"));} catch (e) {return blank();}}
-  var S = load();
-  function save() {try {localStorage.setItem(LS, JSON.stringify(S));} catch (e) {} TP.sync(S);}
+  var S = load(), SV = null, PASSPORT = "https://toujourspositif.github.io/tp/passeport.html";
+  function save() {try {localStorage.setItem(LS, JSON.stringify(S));} catch (e) {}}
   function toast(t) {var d = h("div", {class: "toast", role: "status", text: t}); document.getElementById("toasts").appendChild(d); setTimeout(function () {d.remove();}, 4500);}
   function show() {app.textContent = ""; for (var i = 0; i < arguments.length; i++) app.appendChild(arguments[i]); window.scrollTo(0, 0);}
 
@@ -56,7 +56,9 @@
         h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}))));
   }
   function setup() {
-    var names = ["", ""], list = h("ul", {class: "plist"});
+    var names = [TP.user && TP.pseudo ? TP.pseudo : "", ""], list = h("ul", {class: "plist"});
+    var mine = h("input", {type: "checkbox"}); mine.checked = true;
+    var mineRow = TP.user ? h("label", {class: "chk", style: "color:var(--mut)"}, mine, h("span", {text: "Le joueur 1, c’est moi : j’enregistre mon résultat sur mon passeport."})) : null;
     function draw() {
       list.textContent = "";
       names.forEach(function (n, i) {
@@ -73,15 +75,15 @@
     var go = h("button", {text: "Lancer la partie", on: {click: function () {
       var clean = names.map(function (n, i) {return n.trim() || "Joueur " + (i + 1);});
       if (new Set(clean.map(function (n) {return n.toLowerCase();})).size < clean.length) {err.textContent = "Chaque joueur a besoin d’un prénom différent."; return;}
-      start(true, clean);
+      start(true, clean, TP.user && mine.checked ? 0 : -1);
     }}});
     draw();
     show(h("section", {class: "card"}, h("h2", {text: "Plusieurs kayoux, un seul téléphone"}),
       h("p", {class: "hint", text: "2 à 8 joueurs. Chacun répond à son tour sans regarder les autres. Le comparatif arrive à la fin."}),
-      list, add, err, h("div", {class: "row"}, go, h("button", {class: "out", text: "Retour", on: {click: home}}))));
+      list, add, mineRow, err, h("div", {class: "row"}, go, h("button", {class: "out", text: "Retour", on: {click: home}}))));
   }
-  function start(multi, names) {
-    G = {multi: multi, players: (names || ["Toi"]).map(function (n) {return {name: n, ans: []};}), pi: 0};
+  function start(multi, names, owner) {
+    G = {multi: multi, players: (names || [TP.pseudo || "Toi"]).map(function (n) {return {name: n, ans: []};}), pi: 0, backs: 0, owner: multi ? (owner == null ? -1 : owner) : (TP.user ? 0 : -1)};
     multi ? pass() : quiz();
   }
   function pass() {
@@ -97,7 +99,7 @@
     D.Q.forEach(function (_, i) {prog.appendChild(h("i", {class: i <= qi ? "d" : ""}));});
     var ans = h("div", {class: "ans"});
     q.a.forEach(function (a, i) {ans.appendChild(h("button", {text: a[0], on: {click: function () {p.ans.push(i); p.ans.length === D.Q.length ? finishPlayer() : quiz();}}}));});
-    var back = h("button", {class: "out sm", text: "← Revenir", on: {click: function () {p.ans.pop(); S.backs++; save(); quiz();}}});
+    var back = h("button", {class: "out sm", text: "← Revenir", on: {click: function () {p.ans.pop(); S.backs++; G.backs++; save(); quiz();}}});
     back.hidden = qi === 0;
     show(h("section", {class: "card"}, prog, G.multi ? h("div", {class: "who", text: p.name}) : null, h("h2", {class: "q", text: q.q}), ans, h("div", {class: "row"}, back)));
   }
@@ -112,11 +114,37 @@
       S.tests++; S.types[p.type.id] = (S.types[p.type.id] || 0) + 1;
       p.st.forEach(function (v, j) {if (v > S.best[j]) S.best[j] = v;});
     });
-    var ctx = {S: S, P: G.players, multi: G.multi}, fresh = [];
+    var P = G.players, me = G.owner >= 0 ? P[G.owner] : null;
+    var twin = me ? P.some(function (p, i) {return i !== G.owner && p.type.id === me.type.id;})
+      : P.some(function (p, i) {return P.some(function (q, k) {return k < i && q.type.id === p.type.id;});});
+    var ctx = {S: S, P: P, multi: G.multi, twin: twin}, fresh = [];
     D.B.forEach(function (b) {if (!S.badges[b.id] && b.t(ctx)) {S.badges[b.id] = new Date().toISOString(); fresh.push(b);}});
     save();
-    fresh.forEach(function (b, i) {setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 700 + i * 900);});
-    G.multi ? compare() : single(G.players[0]);
+    if (G.multi) compare(); else single(P[0]);
+    if (me && TP.sb && TP.user) saveRemote(me, twin, fresh); else notifyLocal(fresh);
+  }
+  function notifyLocal(list) {list.forEach(function (b, i) {setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 700 + i * 900);});}
+  async function saveRemote(me, twin, fresh) {
+    var r = await TP.sb.rpc("kayoux_save", {p_type: me.type.id, p_stats: me.st, p_multi: G.multi, p_players: G.players.length, p_twin: twin, p_backs: Math.min(G.backs, 100)});
+    if (r.error || !r.data) {
+      toast(String(r.error && r.error.message).indexOf("too_many_saves") > -1 ? "Tu as déjà enregistré beaucoup de tests aujourd’hui : réessaie demain." : "Résultat non enregistré sur ton passeport. Il reste visible ici.");
+      notifyLocal(fresh); return;
+    }
+    toast("Résultat ajouté à ton passeport.");
+    var got = (r.data.unlocked || []).map(function (id) {return D.B.filter(function (b) {return "kayoux_" + b.id === id;})[0];}).filter(Boolean);
+    got.forEach(function (b, i) {setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 1600 + i * 900);});
+    refreshRemote();
+  }
+  async function refreshRemote() {
+    SV = null;
+    if (!TP.sb || !TP.user) return;
+    var r = await TP.sb.from("kayoux_results").select("type_id,stats,backs").limit(1000);
+    if (r.error) return;
+    var v = blank(); v.tests = r.data.length; v.cat = {};
+    r.data.forEach(function (x) {v.types[x.type_id] = (v.types[x.type_id] || 0) + 1; v.backs += x.backs; (x.stats || []).forEach(function (n, j) {if (n > v.best[j]) v.best[j] = n;});});
+    var c = await TP.sb.rpc("badge_catalog");
+    if (!c.error && Array.isArray(c.data)) c.data.forEach(function (b) {if (b.game_slug === "kayoux") v.cat[b.id.replace("kayoux_", "")] = b;});
+    SV = v;
   }
 
   /* ---------- résultats ---------- */
@@ -175,26 +203,37 @@
     var summary = P.map(function (p) {return p.name + " = " + p.type.n;}).join(", ");
     show(h("section", {class: "card"}, h("h2", {text: "Le comparatif de la carrière"}),
       h("p", {class: "hint", text: P.length + " joueurs, " + P.length + " kayoux. Ouvre chaque fiche pour voir les stats détaillées."}), awards),
-      h("section", {}, list),
-      h("div", {class: "row"}, h("button", {text: "Rejouer", on: {click: function () {start(true, P.map(function (p) {return p.name;}));}}}),
+      h.apply(null, ["section", {}].concat(list)),
+      h("div", {class: "row"}, h("button", {text: "Rejouer", on: {click: function () {start(true, P.map(function (p) {return p.name;}), G.owner);}}}),
         shareBtn("Notre carrière : " + summary + "."),
         h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}),
         h("button", {class: "ghost", text: "Accueil", on: {click: home}})));
   }
   function trophies() {
-    var got = Object.keys(S.badges).length, grid = h("div", {class: "badges"}), coll = h("div", {class: "coll"});
+    if (TP.user && TP.sb) refreshRemote().then(drawTrophies); else drawTrophies();
+  }
+  function drawTrophies() {
+    var V = TP.user && SV ? SV : S, got = TP.user && SV ? Object.keys(SV.cat).filter(function (k) {return SV.cat[k].unlocked_at;}).length : Object.keys(S.badges).length, grid = h("div", {class: "badges"}), coll = h("div", {class: "coll"});
     D.B.forEach(function (b) {
-      var on = !!S.badges[b.id];
-      grid.appendChild(h("div", {class: "badge" + (on ? "" : " lock")}, h("div", {class: "i", text: b.i}), h("b", {text: b.n}), h("small", {text: on ? "Obtenu" : b.d})));
+      var on = TP.user && SV ? !!(SV.cat[b.id] && SV.cat[b.id].unlocked_at) : !!S.badges[b.id];
+      grid.appendChild(h("div", {class: "badge" + (on ? "" : " lock")}, h("div", {class: "i", text: b.i}), h("b", {text: b.n}), h("small", {text: on ? "Obtenu" + (TP.user && SV && SV.cat[b.id] ? " · " + SV.cat[b.id].holders + " détenteur" + (SV.cat[b.id].holders > 1 ? "s" : "") : "") : b.d})));
     });
-    D.T.forEach(function (t) {coll.appendChild(h("span", {class: S.types[t.id] ? "" : "no", title: S.types[t.id] ? t.n : "À découvrir", text: t.e}));});
-    var rec = D.STATS.map(function (s, j) {return s.l + " " + S.best[j] + " %";}).join(" · ");
+    D.T.forEach(function (t) {coll.appendChild(h("span", {class: V.types[t.id] ? "" : "no", title: V.types[t.id] ? t.n : "À découvrir", text: t.e}));});
+    var rec = D.STATS.map(function (s, j) {return s.l + " " + V.best[j] + " %";}).join(" · ");
     show(h("section", {class: "card"}, h("h2", {text: "Mes succès : " + got + " / " + D.B.length}),
-      h("p", {class: "hint", text: "Gardés sur cet appareil. Ils rejoindront ton passeport Toujours Positif."}), grid),
-      h("section", {class: "card"}, h("h2", {text: "Ma collection de kayoux"}), h("p", {class: "hint", text: Object.keys(S.types).length + " / " + D.T.length + " types découverts"}), coll,
-        h("h2", {style: "margin-top:20px", text: "Mes records"}), h("p", {class: "hint", text: S.tests ? rec : "Aucun record pour l’instant."})),
+      h("p", {class: "hint", text: TP.user ? "Enregistrés sur ton passeport Toujours Positif." : "Gardés sur cet appareil. Connecte-toi pour les ajouter à ton passeport Toujours Positif."}), grid),
+      h("section", {class: "card"}, h("h2", {text: "Ma collection de kayoux"}), h("p", {class: "hint", text: Object.keys(V.types).length + " / " + D.T.length + " types découverts"}), coll,
+        h("h2", {style: "margin-top:20px", text: "Mes records"}), h("p", {class: "hint", text: V.tests ? rec : "Aucun record pour l’instant."})),
       h("div", {class: "row"}, h("button", {text: "Accueil", on: {click: home}})));
   }
+  function renderAcct() {
+    var box = document.getElementById("acctbar"); box.textContent = "";
+    if (TP.user) {
+      box.appendChild(h("a", {class: "btn ghost sm", href: PASSPORT, text: TP.pseudo ? TP.pseudo + " · passeport" : "Mon passeport"}));
+      box.appendChild(h("button", {class: "ghost sm", text: "Déconnexion", on: {click: TP.logout}}));
+    } else box.appendChild(h("button", {class: "ghost sm", text: "Se connecter", on: {click: function () {TP.openLogin(false, "");}}}));
+  }
+  TP.onUser(function () {renderAcct(); refreshRemote();});
   document.getElementById("home").addEventListener("click", function (e) {e.preventDefault(); home();});
   home();
 })();

@@ -87,13 +87,13 @@ window.KX = (function () {
     {id: "geologue", i: "🔎", n: "Géologue amateur", d: "Découvre 3 types de kayoux.", t: function (c) {return Object.keys(c.S.types).length >= 3;}},
     {id: "cabinet", i: "🏛️", n: "Cabinet de minéraux", d: "Découvre les 7 types.", t: function (c) {return Object.keys(c.S.types).length >= T.length;}},
     {id: "eboulis", i: "⛰️", n: "Éboulement", d: "Fais une partie à 3 joueurs ou plus.", t: function (c) {return c.multi && c.P.length >= 3;}},
-    {id: "cairn", i: "🗼", n: "Un cairn, c’est mieux à deux", d: "Deux joueurs de la même partie ont le même type.", t: function (c) {var s = {}; return c.multi && c.P.some(function (p) {return s[p.type.id] ? true : (s[p.type.id] = 1, false);});}},
+    {id: "cairn", i: "🗼", n: "Un cairn, c’est mieux à deux", d: "Obtiens le même kayoux qu’un autre joueur de ta partie.", t: function (c) {return c.multi && c.twin;}},
     {id: "roc", i: "🛡️", n: "Dur à cuire", d: "Atteins 90 % de dureté.", t: function (c) {return any(c, 0);}},
     {id: "ricochet", i: "🥏", n: "Record de ricochets", d: "Atteins 90 % de ricochet.", t: function (c) {return any(c, 1);}},
     {id: "menhirvivant", i: "🧱", n: "Menhir vivant", d: "Atteins 90 % d’immobilité.", t: function (c) {return any(c, 2);}},
     {id: "mousse", i: "🌿", n: "Cœur de mousse", d: "Atteins 90 % de mousse.", t: function (c) {return any(c, 3);}},
     {id: "everest", i: "🏔️", n: "Altitude 8000", d: "Atteins 90 % de poids.", t: function (c) {return any(c, 4);}},
-    {id: "suspect", i: "🕵️", n: "Gravier d’honneur", d: "Obtiens le Gravier (suspect).", t: function (c) {return c.P.some(function (p) {return p.type.id === "gravier";});}},
+    {id: "suspect", i: "🕵️", n: "Gravier d’honneur", d: "Badge secret : à toi de le trouver.", t: function (c) {return c.P.some(function (p) {return p.type.id === "gravier";});}},
     {id: "volage", i: "🧭", n: "Caillou volage", d: "Reviens en arrière 5 fois (cumulé).", t: function (c) {return c.S.backs >= 5;}},
     {id: "carriere", i: "⛏️", n: "Carrière en activité", d: "Termine 5 tests (cumulé).", t: function (c) {return c.S.tests >= 5;}}
   ];

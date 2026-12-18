@@ -1,24 +1,116 @@
-/* Pont avec le passeport Toujours Positif.
- * Tant que les tables Supabase du jeu ne sont pas créées, laisse ENABLE_PASSPORT à false :
- * le site fonctionne alors à 100 % en local (succès et stats gardés dans le navigateur). */
+/* Kayoux · connexion avec le compte Toujours Positif (même compte que Mon dégoût de MMI et Palmarès) */
 window.TP = (function () {
   "use strict";
-  var ENABLE_PASSPORT = false;
   var SUPABASE_URL = "https://jkqkohhfoqaeszfzykbo.supabase.co";
   var SUPABASE_ANON_KEY = "sb_publishable_wZPckTyWZG-D9gs6HorRKA_snXc1h_O";
-  var GAME_SLUG = "kayoux";
-  var TP = {sb: null, user: null, enabled: ENABLE_PASSPORT, sync: function () {}};
-  var acct = document.getElementById("acct");
-  if (!ENABLE_PASSPORT) {
-    if (acct) acct.textContent = "Tes succès sont gardés sur cet appareil. Connexion au passeport bientôt.";
-    return TP;
+  var GAME_SLUG = "kayoux", CONSENT_VERSION = "2026-11-26";
+  var LEGAL = "https://toujourspositif.github.io/mondegoutdemmi/";
+  var sb = null;
+  try {sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);} catch (e) {sb = null;}
+  var listeners = [];
+  var TP = {sb: sb, user: null, pseudo: null, ready: false, onUser: function (fn) {listeners.push(fn); if (TP.ready) fn(TP.user);}};
+
+  function el(tag, attrs) {
+    var n = document.createElement(tag);
+    for (var k in (attrs || {})) {if (k === "text") n.textContent = attrs[k]; else n.setAttribute(k, attrs[k]);}
+    for (var i = 2; i < arguments.length; i++) if (arguments[i]) n.appendChild(arguments[i]);
+    return n;
   }
-  try {TP.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);} catch (e) {}
-  if (TP.sb) TP.sb.auth.onAuthStateChange(function (ev, session) {
-    TP.user = session ? session.user : null;
-    if (acct) acct.textContent = TP.user ? "Connecté au passeport Toujours Positif." : "Tes succès sont gardés sur cet appareil.";
-    if (TP.user) setTimeout(function () {TP.sb.rpc("register_game", {p_slug: GAME_SLUG}).then(function () {}, function () {});}, 0);
-  });
-  /* À brancher quand la base sera prête : envoyer succès et records au passeport. */
+  TP.toast = function (msg) {var d = el("div", {class: "toast", role: "status", text: msg}); document.getElementById("toasts").appendChild(d); setTimeout(function () {d.remove();}, 4500);};
+
+  var dlg = null, signup = false;
+  function $(id) {return document.getElementById(id);}
+  function build() {
+    if (dlg) return;
+    dlg = el("dialog", {class: "tpdlg"});
+    dlg.innerHTML =
+      '<form id="tpform" novalidate><h2 id="tptitle">Connexion</h2><p class="hint" id="tpnote"></p>' +
+      '<div id="tpfp" hidden><label for="tppseudo">Pseudo (2 à 20 caractères)</label><input id="tppseudo" type="text" maxlength="20" autocomplete="nickname"></div>' +
+      '<label for="tpemail">Email</label><input id="tpemail" type="email" autocomplete="email">' +
+      '<label for="tppass">Mot de passe (6 caractères minimum)</label><input id="tppass" type="password" autocomplete="current-password">' +
+      '<label class="chk" id="tpfc" hidden><input type="checkbox" id="tpconsent"><span>J’ai 15 ans ou plus et j’accepte la <a href="' + LEGAL + 'confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a> et les <a href="' + LEGAL + 'cgu.html" target="_blank" rel="noopener">CGU</a>.</span></label>' +
+      '<div class="row"><button type="submit" id="tpsubmit">Se connecter</button><button type="button" class="out" id="tpcancel">Annuler</button></div>' +
+      '<p class="err" id="tperr" role="alert"></p><button type="button" class="linkbtn" id="tpswap"></button>' +
+      '<p class="hint">Un seul compte pour tous les sites Toujours Positif.</p></form>';
+    document.body.appendChild(dlg);
+    $("tpcancel").addEventListener("click", function () {dlg.close();});
+    $("tpswap").addEventListener("click", function () {mode(!signup);});
+    $("tpform").addEventListener("submit", submit);
+    dlg.addEventListener("click", function (ev) {if (ev.target === dlg) dlg.close();});
+  }
+  function mode(s) {
+    signup = s;
+    $("tptitle").textContent = s ? "Crée ton compte" : "Connexion";
+    $("tpsubmit").textContent = s ? "Créer mon compte" : "Se connecter";
+    $("tpswap").textContent = s ? "Déjà un compte ? Connecte-toi" : "Pas encore de compte ? Crée-le";
+    $("tpfp").hidden = !s; $("tpfc").hidden = !s;
+    $("tppass").autocomplete = s ? "new-password" : "current-password";
+    $("tperr").textContent = "";
+  }
+  function frErr(m) {
+    m = (m || "").toLowerCase();
+    if (m.indexOf("invalid login") > -1) return "Email ou mot de passe incorrect.";
+    if (m.indexOf("not confirmed") > -1) return "Confirme d’abord ton email avec le lien reçu.";
+    if (m.indexOf("already") > -1) return "Cette adresse est déjà utilisée : connecte-toi avec.";
+    if (m.indexOf("rate limit") > -1 || m.indexOf("too many") > -1) return "Trop de tentatives. Patiente un peu.";
+    return "Ça n’a pas marché. Réessaie dans un instant.";
+  }
+  async function submit(ev) {
+    ev.preventDefault();
+    var err = $("tperr"); err.textContent = "";
+    if (!sb) {err.textContent = "Connexion indisponible pour le moment."; return;}
+    var email = $("tpemail").value.trim(), pass = $("tppass").value, pseudo = $("tppseudo").value.trim();
+    if (!email || pass.length < 6) {err.textContent = "Email et mot de passe (6 caractères minimum) requis."; return;}
+    var btn = $("tpsubmit"); btn.disabled = true;
+    try {
+      if (signup) {
+        if (pseudo.length < 2 || pseudo.length > 20) {err.textContent = "Choisis un pseudo de 2 à 20 caractères."; return;}
+        var av = await sb.rpc("pseudo_available", {p_pseudo: pseudo});
+        if (!av.error && av.data === false) {err.textContent = "Ce pseudo est déjà pris."; return;}
+        if (!$("tpconsent").checked) {err.textContent = "Coche la case pour confirmer ton âge et accepter les CGU."; return;}
+        var r = await sb.auth.signUp({email: email, password: pass, options: {
+          emailRedirectTo: location.origin + location.pathname,
+          data: {pseudo: pseudo, consent_at: new Date().toISOString(), consent_version: CONSENT_VERSION, age_min_confirmed: true}}});
+        if (r.error) {err.textContent = frErr(r.error.message); return;}
+        dlg.close();
+        if (!r.data.session) TP.toast("Compte créé ! Clique sur le lien reçu par email, puis connecte-toi.");
+      } else {
+        var r2 = await sb.auth.signInWithPassword({email: email, password: pass});
+        if (r2.error) {err.textContent = frErr(r2.error.message); return;}
+        dlg.close();
+      }
+      $("tppass").value = "";
+    } finally {btn.disabled = false;}
+  }
+  TP.openLogin = function (isSignup, note) {build(); mode(!!isSignup); $("tpnote").textContent = note || ""; dlg.showModal();};
+  TP.logout = async function () {if (sb) await sb.auth.signOut();};
+
+  /* Profil créé si besoin (même logique que les autres sites), puis tampon Kayoux */
+  async function ensureProfile(user) {
+    var r = await sb.from("profiles").select("pseudo").eq("id", user.id).maybeSingle();
+    if (r.data) return r.data.pseudo;
+    var meta = (user.user_metadata && user.user_metadata.pseudo) || (user.email || "pote").split("@")[0];
+    var name = String(meta).slice(0, 20), tries = 0, ins;
+    do {
+      ins = await sb.from("profiles").insert({id: user.id, pseudo: name}).select("pseudo").single();
+      if (ins.error && ins.error.code === "23505") {name = String(meta).slice(0, 15) + Math.floor(Math.random() * 900 + 100); tries++;}
+      else break;
+    } while (tries < 5);
+    return (ins.data && ins.data.pseudo) || name;
+  }
+  async function setUser(session) {
+    var u = session ? session.user : null, changed = (u && u.id) !== (TP.user && TP.user.id);
+    TP.user = u; if (!u) TP.pseudo = null;
+    if (u && changed) {
+      try {TP.pseudo = await ensureProfile(u); await sb.rpc("register_game", {p_slug: GAME_SLUG});} catch (e) { /* hors ligne ou base non à jour : on continue */ }
+    }
+    TP.ready = true;
+    listeners.forEach(function (fn) {try {fn(TP.user);} catch (e) {console.error(e);}});
+  }
+  if (sb) {
+    sb.auth.onAuthStateChange(function (ev, session) {
+      if (ev === "INITIAL_SESSION" || ev === "SIGNED_IN" || ev === "SIGNED_OUT" || ev === "USER_UPDATED") setTimeout(function () {setUser(session);}, 0);
+    });
+  } else {TP.ready = true;}
   return TP;
 })();
