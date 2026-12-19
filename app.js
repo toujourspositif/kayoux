@@ -235,27 +235,83 @@
       h("button", {class: "ghost", text: "À plusieurs", on: {click: setup}}),
       h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}})));
   }
-  function compare() {
-    var P = G.players, awards = h("div", {class: "awards"});
+  /* ---------- comparatif de groupe : toile d'araignée + compatibilités ---------- */
+  var NS = "http://www.w3.org/2000/svg", COL = ["#1AA6A6", "#D9694F", "#7B9A1F", "#8A4FD1", "#2E6FA8", "#C99A1B", "#C94F8E", "#5B6E78"];
+  function sv(tag, a) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in (a || {})) n.setAttribute(k, a[k]);
+    for (var i = 2; i < arguments.length; i++) if (arguments[i]) n.appendChild(arguments[i]);
+    return n;
+  }
+  function radar(P) {
+    var cx = 210, cy = 170, R = 116, N = 5;
+    var mx = Math.max.apply(null, [].concat.apply([], P.map(function (p) {return p.st;}))), top = Math.max(40, Math.ceil(mx / 10) * 10);   // le bord de la toile s'adapte au score le plus haut du groupe
+    function ang(j) {return -Math.PI / 2 + j * 2 * Math.PI / N;}
+    function pt(j, v) {return [cx + R * v / top * Math.cos(ang(j)), cy + R * v / top * Math.sin(ang(j))];}
+    function poly(v) {return v.map(function (x, j) {return pt(j, x).map(function (c) {return c.toFixed(1);}).join(",");}).join(" ");}
+    var desc = P.map(function (p) {return p.name + " : " + D.STATS.map(function (s, j) {return s.l + " " + p.st[j] + " %";}).join(", ");}).join(". ");
+    var svg = sv("svg", {viewBox: "34 6 364 328", class: "radar", role: "img", "aria-label": "Toile d’araignée des stats. " + desc});
+    [1, 2, 3, 4].forEach(function (k) {var l = top * k / 4; svg.appendChild(sv("polygon", {points: poly([l, l, l, l, l]), class: "ring"}));});
     D.STATS.forEach(function (s, j) {
-      var w = P.reduce(function (a, b) {return b.st[j] > a.st[j] ? b : a;});
-      awards.appendChild(h("div", {class: "aw"}, h("b", {text: s.award.split(" : ")[0]}), h("span", {text: w.name + " (" + w.st[j] + " %) : " + s.award.split(" : ")[1]})));
+      var e = pt(j, top), c = Math.cos(ang(j)), si = Math.sin(ang(j)), t = sv("text", {x: (cx + (R + 14) * c).toFixed(1), y: (cy + (R + 14) * si + (si > 0.5 ? 12 : si < -0.5 ? -3 : 5)).toFixed(1), class: "alab", "text-anchor": c > 0.3 ? "start" : c < -0.3 ? "end" : "middle"});
+      t.textContent = s.l;
+      svg.appendChild(sv("line", {x1: cx, y1: cy, x2: e[0].toFixed(1), y2: e[1].toFixed(1), class: "spoke"})); svg.appendChild(t);
     });
-    var close = null, far = null, cd = 1e9, fd = -1;
-    for (var i = 0; i < P.length; i++) for (var k = i + 1; k < P.length; k++) {
-      var d = dist(P[i].st, P[k].st);
-      if (d < cd) {cd = d; close = [P[i], P[k]];}
-      if (d > fd) {fd = d; far = [P[i], P[k]];}
+    P.forEach(function (p, i) {
+      var g = sv("g", {class: "pl", "data-i": i, style: "transform-origin:" + cx + "px " + cy + "px;animation-delay:" + (i * 0.12) + "s"}), c = COL[i % COL.length];
+      g.appendChild(sv("polygon", {points: poly(p.st), fill: c, "fill-opacity": ".16", stroke: c, "stroke-width": "2.5", "stroke-linejoin": "round"}));
+      p.st.forEach(function (v, j) {var q = pt(j, v); g.appendChild(sv("circle", {cx: q[0].toFixed(1), cy: q[1].toFixed(1), r: "3.6", fill: c}));});
+      svg.appendChild(g);
+    });
+    var legend = h("div", {class: "legend"});
+    P.forEach(function (p, i) {
+      var b = h("button", {type: "button", class: "leg", "aria-pressed": "true", style: "--c:" + COL[i % COL.length]}, h("i"), p.type.e + " " + p.name);
+      b.addEventListener("click", function () {
+        var off = b.getAttribute("aria-pressed") === "true";
+        b.setAttribute("aria-pressed", off ? "false" : "true"); b.classList.toggle("off", off);
+        svg.querySelector('g[data-i="' + i + '"]').style.display = off ? "none" : "";
+      });
+      legend.appendChild(b);
+    });
+    return h("div", {}, svg, h("p", {class: "hint cap", text: "Le bord extérieur de la toile correspond à " + top + " %."}), legend);
+  }
+  function compat(a, b) {return Math.max(0, Math.min(100, Math.round(100 * (1 - dist(a.st, b.st) / 190))));}
+  function compatLabel(p) {return p >= 85 ? "Cairn parfait" : p >= 70 ? "Bonne entente" : p >= 55 ? "Ça s’empile (presque)" : p >= 40 ? "Tension minérale" : "Avalanche en vue";}
+  function duos(P) {
+    var pairs = [];
+    for (var i = 0; i < P.length; i++) for (var k = i + 1; k < P.length; k++) pairs.push({a: i, b: k, pct: compat(P[i], P[k])});
+    pairs.sort(function (x, y) {return y.pct - x.pct;});
+    function row(pr, idx) {
+      var tag = pairs.length >= 3 ? (idx === 0 ? "Meilleur duo · " : idx === pairs.length - 1 ? "Duo explosif · " : "") : "";
+      return h("div", {class: "duo"},
+        h("div", {class: "duo-top"},
+          h("span", {class: "duo-n"}, h("i", {class: "dot", style: "background:" + COL[pr.a % COL.length]}), P[pr.a].name, " × ", h("i", {class: "dot", style: "background:" + COL[pr.b % COL.length]}), P[pr.b].name),
+          h("b", {class: "duo-p", text: pr.pct + " %"})),
+        h("div", {class: "duo-bar", role: "img", "aria-label": "Compatibilité " + pr.pct + " %"}, h("i", {style: "width:" + pr.pct + "%"})),
+        h("small", {text: tag + compatLabel(pr.pct)}));
     }
-    awards.appendChild(h("div", {class: "aw"}, h("b", {text: "Le cairn"}), h("span", {text: close[0].name + " et " + close[1].name + " s’empilent parfaitement."})));
-    awards.appendChild(h("div", {class: "aw"}, h("b", {text: "L’avalanche"}), h("span", {text: far[0].name + " et " + far[1].name + " ne sont pas du même terrain."})));
+    var box = h("div", {});
+    pairs.slice(0, 6).forEach(function (pr, idx) {box.appendChild(row(pr, idx));});
+    if (pairs.length > 6) {
+      var more = h("details", {class: "more"}, h("summary", {text: "Voir les " + (pairs.length - 6) + " autres duos"}));
+      pairs.slice(6).forEach(function (pr, idx) {more.appendChild(row(pr, idx + 6));});
+      box.appendChild(more);
+    }
+    return {el: box, best: pairs[0]};
+  }
+  function compare() {
+    var P = G.players, dd = duos(P);
     var list = P.map(function (p) {return h("details", {class: "pl"}, h("summary", {text: p.type.e + " " + p.name + " : " + p.type.n}), card(p));});
     var summary = P.map(function (p) {return p.name + " = " + p.type.n;}).join(", ");
-    show(h("section", {class: "card"}, h("h2", {text: "Le comparatif de la carrière"}),
-      h("p", {class: "hint", text: P.length + " joueurs, " + P.length + " kayoux. Ouvre chaque fiche pour voir les stats détaillées."}), awards),
+    var bestTxt = " Meilleur duo : " + P[dd.best.a].name + " × " + P[dd.best.b].name + " (" + dd.best.pct + " %).";
+    show(h("section", {class: "card"}, h("h2", {text: "La toile du groupe"}),
+      h("p", {class: "hint", text: "Chaque couleur est un joueur. Touche un nom pour l’afficher ou le masquer."}), radar(P)),
+      h("section", {class: "card"}, h("h2", {text: "Compatibilité entre kayoux"}),
+        h("p", {class: "hint", text: "Plus les profils se ressemblent, plus ils s’empilent bien."}), dd.el),
+      h("h2", {class: "sub", text: "Les fiches de chaque caillou"}),
       h.apply(null, ["section", {}].concat(list)),
       h("div", {class: "row"}, h("button", {text: "Rejouer", on: {click: function () {start(true, P.map(function (p) {return p.name;}), G.owner);}}}),
-        shareBtn("Notre carrière : " + summary + "."),
+        shareBtn("Notre carrière : " + summary + "." + bestTxt),
         h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}),
         h("button", {class: "ghost", text: "Accueil", on: {click: home}})));
   }
