@@ -14,12 +14,12 @@
     for (var i = 2; i < arguments.length; i++) {var c = arguments[i]; if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);}
     return n;
   }
-  function blank() {return {tests: 0, types: {}, badges: {}, backs: 0, best: [0, 0, 0, 0, 0]};}
+  function blank() {return {tests: 0, types: {}, badges: {}, backs: 0, best: [0, 0, 0, 0, 0], mine: null};}
   function load() {try {return Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || "{}"));} catch (e) {return blank();}}
-  var S = load(), SV = null, PASSPORT = "https://toujourspositif.github.io/tp/passeport.html";
+  var S = load(), SV = null, view = "home", PASSPORT = "https://toujourspositif.github.io/tp/passeport.html";
   function save() {try {localStorage.setItem(LS, JSON.stringify(S));} catch (e) {}}
   function toast(t) {var d = h("div", {class: "toast", role: "status", text: t}); document.getElementById("toasts").appendChild(d); setTimeout(function () {d.remove();}, 4500);}
-  function show() {app.textContent = ""; for (var i = 0; i < arguments.length; i++) app.appendChild(arguments[i]); window.scrollTo(0, 0);}
+  function show() {view = "other"; app.textContent = ""; for (var i = 0; i < arguments.length; i++) app.appendChild(arguments[i]); window.scrollTo(0, 0);}
 
   /* ---------- calcul ---------- */
   function stats(ans) {
@@ -45,13 +45,16 @@
     + '<ellipse class="rip r1" cx="140" cy="122" rx="46" ry="9"/><ellipse class="rip r2" cx="262" cy="122" rx="40" ry="8"/><ellipse class="rip r3" cx="360" cy="122" rx="34" ry="7"/><ellipse class="rip r4" cx="432" cy="122" rx="30" ry="6"/>'
     + '<ellipse class="stone" cx="0" cy="0" rx="14" ry="6"/></svg>';
   function home() {
-    G = null;
+    G = null; drawHome(); view = "home";
+  }
+  function drawHome() {
     var lake = h("div", {class: "lake"}); lake.innerHTML = LAKE;
     show(h("section", {class: "hero"}, lake,
       h("h1", {text: "Quel kayoux es-tu vraiment ?"}),
       h("p", {text: "Galet à ricochets, menhir, caillou de compagnie ou montagne ? Neuf questions, zéro science et une vérité minérale. Fais le test seul, ou à plusieurs en te passant le téléphone, pour savoir qui est le plus gros caillou du groupe."}),
       h("div", {class: "cta"},
         h("button", {text: "Je passe le test", on: {click: function () {start(false);}}}),
+        mineNow() ? h("button", {class: "ghost", text: "Mon caillou " + mineNow().t.e, on: {click: myRock}}) : null,
         h("button", {class: "ghost", text: "À plusieurs", on: {click: setup}}),
         h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}))));
   }
@@ -82,8 +85,8 @@
       h("p", {class: "hint", text: "2 à 8 joueurs. Chacun répond à son tour sans regarder les autres. Le comparatif arrive à la fin."}),
       list, add, mineRow, err, h("div", {class: "row"}, go, h("button", {class: "out", text: "Retour", on: {click: home}}))));
   }
-  function start(multi, names, owner) {
-    G = {multi: multi, players: (names || [TP.pseudo || "Toi"]).map(function (n) {return {name: n, ans: []};}), pi: 0, backs: 0, owner: multi ? (owner == null ? -1 : owner) : (TP.user ? 0 : -1)};
+  function start(multi, names, owner, adopt) {
+    G = {adopt: !!adopt && !multi, multi: multi, players: (names || [TP.pseudo || "Toi"]).map(function (n) {return {name: n, ans: []};}), pi: 0, backs: 0, owner: multi ? (owner == null ? -1 : owner) : (TP.user ? 0 : -1)};
     multi ? pass() : quiz();
   }
   function pass() {
@@ -117,6 +120,10 @@
     var P = G.players, me = G.owner >= 0 ? P[G.owner] : null;
     var twin = me ? P.some(function (p, i) {return i !== G.owner && p.type.id === me.type.id;})
       : P.some(function (p, i) {return P.some(function (q, k) {return k < i && q.type.id === p.type.id;});});
+    var mineP = G.multi ? (G.owner >= 0 ? P[G.owner] : null) : P[0], firstRock = false;
+    if (mineP && (!S.mine || G.adopt)) {firstRock = !S.mine; setMineLocal(mineP, !!G.adopt);}
+    if (firstRock) setTimeout(function () {toast("🪨 Premier test : « " + mineP.type.n + " » est ton caillou. Tu pourras en changer dans « Mon caillou ».");}, 400);
+    else if (G.adopt && mineP) setTimeout(function () {toast("Nouveau caillou adopté : " + mineP.type.n + ".");}, 400);
     var ctx = {S: S, P: P, multi: G.multi, twin: twin}, fresh = [];
     D.B.forEach(function (b) {if (!S.badges[b.id] && b.t(ctx)) {S.badges[b.id] = new Date().toISOString(); fresh.push(b);}});
     save();
@@ -125,13 +132,15 @@
   }
   function notifyLocal(list) {list.forEach(function (b, i) {setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 700 + i * 900);});}
   async function saveRemote(me, twin, fresh) {
+    var adopt = !!G.adopt;
     var r = await TP.sb.rpc("kayoux_save", {p_type: me.type.id, p_stats: me.st, p_multi: G.multi, p_players: G.players.length, p_twin: twin, p_backs: Math.min(G.backs, 100)});
     if (r.error || !r.data) {
       toast(String(r.error && r.error.message).indexOf("too_many_saves") > -1 ? "Tu as déjà enregistré beaucoup de tests aujourd’hui : réessaie demain." : "Résultat non enregistré sur ton passeport. Il reste visible ici.");
       notifyLocal(fresh); return;
     }
     toast("Résultat ajouté à ton passeport.");
-    var got = (r.data.unlocked || []).map(function (id) {return D.B.filter(function (b) {return "kayoux_" + b.id === id;})[0];}).filter(Boolean);
+    var ad = await TP.sb.rpc("kayoux_adopt", {p_type: me.type.id, p_stats: me.st, p_replace: adopt});   // caillou d'origine / nouveau caillou
+    var got = (r.data.unlocked || []).concat(ad.data && ad.data.unlocked ? ad.data.unlocked : []).map(function (id) {return D.B.filter(function (b) {return "kayoux_" + b.id === id;})[0];}).filter(Boolean);
     got.forEach(function (b, i) {setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 1600 + i * 900);});
     refreshRemote();
   }
@@ -144,7 +153,45 @@
     r.data.forEach(function (x) {v.types[x.type_id] = (v.types[x.type_id] || 0) + 1; v.backs += x.backs; (x.stats || []).forEach(function (n, j) {if (n > v.best[j]) v.best[j] = n;});});
     var c = await TP.sb.rpc("badge_catalog");
     if (!c.error && Array.isArray(c.data)) c.data.forEach(function (b) {if (b.game_slug === "kayoux") v.cat[b.id.replace("kayoux_", "")] = b;});
+    var mr = await TP.sb.from("kayoux_mine").select("type_id,stats,first_type_id,changes,chosen_at").maybeSingle();
+    v.mine = null; v.mineOff = !!mr.error;
+    if (mr.data) v.mine = {id: mr.data.type_id, st: mr.data.stats, first: mr.data.first_type_id, changes: mr.data.changes, at: mr.data.chosen_at};
     SV = v;
+  }
+  /* ---------- mon caillou : celui du premier test, modifiable ---------- */
+  function mineNow() {
+    var m = TP.user ? ((SV && SV.mine) || (SV && SV.mineOff ? S.mine : null)) : S.mine;
+    if (!m) return null;
+    var t = D.T.filter(function (x) {return x.id === m.id;})[0];
+    return t ? {t: t, st: m.st, first: m.first, changes: m.changes || 0, at: m.at} : null;
+  }
+  function setMineLocal(p, replace) {
+    var old = S.mine, changed = !!old && old.id !== p.type.id;
+    S.mine = {id: p.type.id, st: p.st, first: old ? (old.first || old.id) : p.type.id, changes: (old ? old.changes || 0 : 0) + (replace && changed ? 1 : 0), at: new Date().toISOString()};
+    save(); return changed;
+  }
+  async function adoptRock(p) {
+    var changed = setMineLocal(p, true), ids = [];
+    if (TP.user && TP.sb) {
+      var r = await TP.sb.rpc("kayoux_adopt", {p_type: p.type.id, p_stats: p.st, p_replace: true});
+      if (r.data && r.data.unlocked) ids = r.data.unlocked;
+      await refreshRemote();
+    }
+    var b = D.B.filter(function (x) {return x.id === "repenti";})[0];
+    if (changed && b && !(TP.user && TP.sb)) {if (!S.badges.repenti) {S.badges.repenti = new Date().toISOString(); save(); notifyLocal([b]);}}
+    else ids.forEach(function (id, i) {if (id === "kayoux_repenti" && b) setTimeout(function () {toast(b.i + " Succès : " + b.n);}, 900 + i * 900);});
+    toast("Tu es maintenant " + p.type.n + ".");
+    myRock();
+  }
+  function myRock() {
+    var m = mineNow(); if (!m) {home(); return;}
+    var first = m.first && m.first !== m.t.id ? D.T.filter(function (x) {return x.id === m.first;})[0] : null;
+    var p = {name: TP.pseudo || "Toi", type: m.t, st: m.st};
+    show(card(p), h("section", {class: "card"}, h("h2", {text: "Ton caillou"}),
+      h("p", {class: "hint", text: first ? "Ton caillou d’origine était « " + first.n + " ». Tu en as changé " + m.changes + (m.changes > 1 ? " fois." : " fois.") : "C’est le caillou de ton tout premier test. Il te suit partout, jusque dans ton passeport. Montre-le à tes potes."}),
+      h("div", {class: "row"}, shareBtn("Mon caillou : " + m.t.n + ". " + m.t.tag, "dark"),
+        h("button", {class: "out", text: "Changer de caillou", on: {click: function () {if (confirm("Pas tout à fait honnête la première fois ? Refais le test : ton nouveau résultat deviendra ton caillou.")) start(false, null, null, true);}}}),
+        h("button", {class: "out", text: "Accueil", on: {click: home}}))));
   }
 
   /* ---------- résultats ---------- */
@@ -171,8 +218,8 @@
       h("p", {class: "desc", text: t.d}), bars(st),
       h("p", {class: "verdict", text: D.VERDICT[top(st)]}), h("p", {class: "sign", text: "Signe particulier : " + t.s}));
   }
-  function shareBtn(text) {
-    return h("button", {class: "ghost", text: "Partager", on: {click: function () {
+  function shareBtn(text, cls) {
+    return h("button", {class: cls || "ghost", text: "Partager", on: {click: function () {
       var msg = text + " " + location.href;
       if (navigator.share) navigator.share({text: msg}).catch(function () {});
       else if (navigator.clipboard) navigator.clipboard.writeText(msg).then(function () {toast("Texte copié.");});
@@ -182,6 +229,8 @@
     show(card(p), h("div", {class: "row"},
       h("button", {text: "Refaire le test", on: {click: function () {start(false);}}}),
       shareBtn("Je suis " + p.type.n + " : " + p.type.tag),
+      (mineNow() && !G.adopt && mineNow().t.id !== p.type.id) ? h("button", {text: "Adopter ce caillou", on: {click: function () {adoptRock(p);}}}) : null,
+      mineNow() ? h("button", {class: "ghost", text: "Mon caillou", on: {click: myRock}}) : null,
       h("button", {class: "ghost", text: "À plusieurs", on: {click: setup}}),
       h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}})));
   }
@@ -213,16 +262,17 @@
     if (TP.user && TP.sb) refreshRemote().then(drawTrophies); else drawTrophies();
   }
   function drawTrophies() {
+    var mm = mineNow(), mineLine = mm ? h("p", {class: "hint"}, "Ton caillou : ", h("b", {text: mm.t.e + " " + mm.t.n}), " ", h("button", {class: "out sm", text: "Voir", on: {click: myRock}})) : null;
     var V = TP.user && SV ? SV : S, got = TP.user && SV ? Object.keys(SV.cat).filter(function (k) {return SV.cat[k].unlocked_at;}).length : Object.keys(S.badges).length, grid = h("div", {class: "badges"}), coll = h("div", {class: "coll"});
     D.B.forEach(function (b) {
       var on = TP.user && SV ? !!(SV.cat[b.id] && SV.cat[b.id].unlocked_at) : !!S.badges[b.id];
       grid.appendChild(h("div", {class: "badge" + (on ? "" : " lock")}, h("div", {class: "i", text: b.i}), h("b", {text: b.n}), h("small", {text: on ? "Obtenu" + (TP.user && SV && SV.cat[b.id] ? " · " + SV.cat[b.id].holders + " détenteur" + (SV.cat[b.id].holders > 1 ? "s" : "") : "") : b.d})));
     });
-    D.T.forEach(function (t) {coll.appendChild(h("span", {class: V.types[t.id] ? "" : "no", title: V.types[t.id] ? t.n : "À découvrir", text: t.e}));});
+    D.T.forEach(function (t) {coll.appendChild(h("span", {class: (V.types[t.id] ? "" : "no") + (mm && mm.t.id === t.id ? " mine" : ""), title: mm && mm.t.id === t.id ? "Ton caillou : " + t.n : V.types[t.id] ? t.n : "À découvrir", text: t.e}));});
     var rec = D.STATS.map(function (s, j) {return s.l + " " + V.best[j] + " %";}).join(" · ");
     show(h("section", {class: "card"}, h("h2", {text: "Mes succès : " + got + " / " + D.B.length}),
       h("p", {class: "hint", text: TP.user ? "Enregistrés sur ton passeport Toujours Positif." : "Gardés sur cet appareil. Connecte-toi pour les ajouter à ton passeport Toujours Positif."}), grid),
-      h("section", {class: "card"}, h("h2", {text: "Ma collection de kayoux"}), h("p", {class: "hint", text: Object.keys(V.types).length + " / " + D.T.length + " types découverts"}), coll,
+      h("section", {class: "card"}, h("h2", {text: "Ma collection de kayoux"}), h("p", {class: "hint", text: Object.keys(V.types).length + " / " + D.T.length + " types découverts"}), mineLine, coll,
         h("h2", {style: "margin-top:20px", text: "Mes records"}), h("p", {class: "hint", text: V.tests ? rec : "Aucun record pour l’instant."})),
       h("div", {class: "row"}, h("button", {text: "Accueil", on: {click: home}})));
   }
@@ -233,7 +283,7 @@
       box.appendChild(h("button", {class: "ghost sm", text: "Déconnexion", on: {click: TP.logout}}));
     } else box.appendChild(h("button", {class: "ghost sm", text: "Se connecter", on: {click: function () {TP.openLogin(false, "");}}}));
   }
-  TP.onUser(function () {renderAcct(); refreshRemote();});
+  TP.onUser(function () {renderAcct(); refreshRemote().then(function () {if (view === "home") home();});});
   document.getElementById("home").addEventListener("click", function (e) {e.preventDefault(); home();});
   home();
 })();

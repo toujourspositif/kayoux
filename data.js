@@ -95,6 +95,7 @@ window.KX = (function () {
     {id: "everest", i: "🏔️", n: "Altitude 8000", d: "Atteins 90 % de poids.", t: function (c) {return any(c, 4);}},
     {id: "suspect", i: "🕵️", n: "Gravier d’honneur", d: "Badge secret : à toi de le trouver.", t: function (c) {return c.P.some(function (p) {return p.type.id === "gravier";});}},
     {id: "volage", i: "🧭", n: "Caillou volage", d: "Reviens en arrière 5 fois (cumulé).", t: function (c) {return c.S.backs >= 5;}},
+    {id: "repenti", i: "🎭", n: "Menteur repenti", d: "Change de caillou après un premier test pas très honnête.", t: function (c) {return !!(c.S.mine && c.S.mine.changes >= 1);}},
     {id: "carriere", i: "⛏️", n: "Carrière en activité", d: "Termine 5 tests (cumulé).", t: function (c) {return c.S.tests >= 5;}}
   ];
   return {STATS: STATS, VERDICT: VERDICT, Q: Q, T: T, B: B};
