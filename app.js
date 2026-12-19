@@ -50,14 +50,13 @@
   function drawHome() {
     var lake = h("div", {class: "lake"}); lake.innerHTML = LAKE;
     show(h("section", {class: "hero"}, lake,
-      h("h1", {text: "Quel kayoux es‑tu vraiment ?"}),
+      h("h1", {text: "Quel kayoux es-tu vraiment ?"}),
       h("p", {text: "Galet à ricochets, menhir, caillou de compagnie ou montagne ? Neuf questions, zéro science et une vérité minérale. Fais le test seul, ou à plusieurs en te passant le téléphone, pour savoir qui est le plus gros caillou du groupe."}),
       h("div", {class: "cta"},
         h("button", {text: "Je passe le test", on: {click: function () {start(false);}}}),
         mineNow() ? h("button", {class: "ghost", text: "Mon caillou " + mineNow().t.e, on: {click: myRock}}) : null,
         h("button", {class: "ghost", text: "À plusieurs", on: {click: setup}}),
-        h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}),
-        h("button", {class: "ghost", "data-install": "", text: "Installer l’app"}))));
+        h("button", {class: "ghost", text: "Ma collection", on: {click: trophies}}))));
   }
   function setup() {
     var names = [TP.user && TP.pseudo ? TP.pseudo : "", ""], list = h("ul", {class: "plist"});
@@ -284,9 +283,7 @@
       box.appendChild(h("button", {class: "ghost sm", text: "Déconnexion", on: {click: TP.logout}}));
     } else box.appendChild(h("button", {class: "ghost sm", text: "Se connecter", on: {click: function () {TP.openLogin(false, "");}}}));
   }
-  TP.onUser(function () {renderAcct(); refreshRemote().then(function () {if (view === "home") {if (pendingGo === "caillou" && mineNow()) {pendingGo = ""; myRock();} else home();}});});
+  TP.onUser(function () {renderAcct(); refreshRemote().then(function () {if (view === "home") home();});});
   document.getElementById("home").addEventListener("click", function (e) {e.preventDefault(); home();});
-  var pendingGo = new URLSearchParams(location.search).get("a") || "";   // raccourcis de l'appli installée
   home();
-  if (pendingGo === "multi") {pendingGo = ""; setup();} else if (pendingGo === "caillou" && mineNow()) {pendingGo = ""; myRock();}
 })();
