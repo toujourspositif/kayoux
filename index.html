@@ -5,8 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Quel kayoux es-tu ? Le test des cailloux</title>
 <meta name="description" content="Galet à ricochets, menhir ou caillou de compagnie ? Un test 100 % pas scientifique pour découvrir quel kayoux tu es, seul ou entre potes.">
-<meta name="kayoux-version" content="3-mon-caillou">
+<meta name="kayoux-version" content="4-appli">
 <meta name="theme-color" content="#0F2530">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kayoux">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
 <script src="vendor/supabase.js"></script>
 </head>
@@ -14,11 +21,13 @@
 <main>
   <header class="top"><a class="mark" href="#" id="home">kayoux</a><span class="grow"></span><span id="acctbar"></span></header>
   <div id="app"></div>
-  <footer>Test validé par aucun géologue. <a href="https://toujourspositif.github.io/tp/">Un site Toujours Positif</a>. <small>Version 3 · Mon caillou</small></footer>
+  <footer>Test validé par aucun géologue. <a href="https://toujourspositif.github.io/tp/">Un site Toujours Positif</a>. <small>Version 4 · Appli installable</small><div style="margin-top:12px"><button type="button" class="ghost sm" data-install>Installer l’app</button></div></footer>
 </main>
 <div id="toasts" aria-live="polite"></div>
 <script src="data.js"></script>
 <script src="tp.js"></script>
 <script src="app.js"></script>
+<script src="install.js"></script>
+<script>if ("serviceWorker" in navigator) window.addEventListener("load", function () {navigator.serviceWorker.register("sw.js").catch(function () {});});</script>
 </body>
 </html>
