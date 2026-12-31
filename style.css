@@ -953,3 +953,7 @@ h2.sub {
   font-size: .85rem;
   margin: 2px 0 0
 }
+
+[hidden] {
+  display: none !important;
+}
