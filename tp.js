@@ -66,16 +66,23 @@ window.TP = (function () {
     $("tpforgotform").addEventListener("submit", async function (ev) {
       ev.preventDefault();
 
-      var email = $("tpforgotemail").value.trim();
+      var email = $("tpforgotemail").value
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .trim()
+      .toLowerCase();
+
       var err = $("tpforgoterr");
+      console.log("EMAIL LU PAR KAYOUX :", JSON.stringify(email));
       var btn = $("tpforgotsubmit");
 
       err.textContent = "";
 
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      err.textContent = "Entre une adresse email valide.";
-      return;
-      }
+      if (!email || !$("tpforgotemail").checkValidity() ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  console.log("EMAIL REFUSÉ :", JSON.stringify(email));
+  err.textContent = "Entre une adresse email valide.";
+  return;
+}
 
       if (!sb) {
         err.textContent = "Service indisponible pour le moment.";
