@@ -16,7 +16,7 @@
   }
   function blank() {return {tests: 0, types: {}, badges: {}, backs: 0, best: [0, 0, 0, 0, 0], mine: null};}
   function load() {try {return Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || "{}"));} catch (e) {return blank();}}
-  var S = load(), SV = null, view = "home", PASSPORT = "https://toujourspositif.github.io/tp/passeport.html";
+  var S = load(), SV = null, view = "home", PASSPORT = "https://toujourspositif.fr";
   function save() {try {localStorage.setItem(LS, JSON.stringify(S));} catch (e) {}}
   function toast(t) {var d = h("div", {class: "toast", role: "status", text: t}); document.getElementById("toasts").appendChild(d); setTimeout(function () {d.remove();}, 4500);}
   function show() {view = "other"; app.textContent = ""; for (var i = 0; i < arguments.length; i++) app.appendChild(arguments[i]); window.scrollTo(0, 0);}
