@@ -18,7 +18,7 @@ window.TP = (function () {
   }
   TP.toast = function (msg) {var d = el("div", {class: "toast", role: "status", text: msg}); document.getElementById("toasts").appendChild(d); setTimeout(function () {d.remove();}, 4500);};
 
-  var dlg = null, signup = false;
+  var dlg = null, forgotDlg = null, signup = false;
   function $(id) {return document.getElementById(id);}
   function build() {
     if (dlg) return;
@@ -28,11 +28,81 @@ window.TP = (function () {
       '<div id="tpfp" hidden><label for="tppseudo">Pseudo (2 à 20 caractères)</label><input id="tppseudo" type="text" maxlength="20" autocomplete="nickname"></div>' +
       '<label for="tpemail">Email</label><input id="tpemail" type="email" autocomplete="email">' +
       '<label for="tppass">Mot de passe (6 caractères minimum)</label><input id="tppass" type="password" autocomplete="current-password">' +
+      '<button type="button" class="linkbtn" id="tpforgot">Mot de passe oublié ?</button>' +
       '<label class="chk" id="tpfc" hidden><input type="checkbox" id="tpconsent"><span>J’ai 15 ans ou plus et j’accepte la <a href="' + LEGAL + 'confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a> et les <a href="' + LEGAL + 'cgu.html" target="_blank" rel="noopener">CGU</a>.</span></label>' +
       '<div class="row"><button type="submit" id="tpsubmit">Se connecter</button><button type="button" class="out" id="tpcancel">Annuler</button></div>' +
       '<p class="err" id="tperr" role="alert"></p><button type="button" class="linkbtn" id="tpswap"></button>' +
       '<p class="hint">Un seul compte pour tous les sites Toujours Positif.</p></form>';
     document.body.appendChild(dlg);
+        /* Fenêtre mot de passe oublié */
+    forgotDlg = el("dialog", {class: "tpdlg"});
+    forgotDlg.innerHTML =
+      '<form id="tpforgotform" novalidate>' +
+      '<h2>Mot de passe oublié</h2>' +
+      '<p class="hint">Entre l’adresse email de ton compte. Tu recevras un lien pour choisir un nouveau mot de passe.</p>' +
+      '<label for="tpforgotemail">Email</label>' +
+      '<input id="tpforgotemail" type="email" autocomplete="email">' +
+      '<p class="err" id="tpforgoterr" role="status"></p>' +
+      '<div class="row">' +
+      '<button type="submit" id="tpforgotsubmit">Envoyer le lien</button>' +
+      '<button type="button" class="out" id="tpforgotback">Retour</button>' +
+      '</div></form>';
+
+    document.body.appendChild(forgotDlg);
+
+    $("tpforgot").addEventListener("click", function () {
+      $("tpforgotemail").value = $("tpemail").value.trim();
+      $("tpforgoterr").textContent = "";
+      dlg.close();
+      forgotDlg.showModal();
+    });
+
+    $("tpforgotback").addEventListener("click", function () {
+      forgotDlg.close();
+      mode(false);
+      dlg.showModal();
+    });
+
+    $("tpforgotform").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+
+      var email = $("tpforgotemail").value.trim();
+      var err = $("tpforgoterr");
+      var btn = $("tpforgotsubmit");
+
+      err.textContent = "";
+
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+        err.textContent = "Entre une adresse email valide.";
+        return;
+      }
+
+      if (!sb) {
+        err.textContent = "Service indisponible pour le moment.";
+        return;
+      }
+
+      btn.disabled = true;
+
+      try {
+        var r = await sb.functions.invoke("send-recovery-email", {
+          body: {email: email}
+        });
+
+        if (r.error || !r.data || !r.data.success) {
+          console.error("Erreur récupération :", r.error || r.data);
+          err.textContent = "Impossible d’envoyer l’email. Réessaie plus tard.";
+          return;
+        }
+
+        err.textContent = "Si cette adresse correspond à un compte, un email vient d’être envoyé. Pense à regarder tes spams.";
+      } catch (e) {
+        console.error(e);
+        err.textContent = "Impossible d’envoyer l’email. Réessaie plus tard.";
+      } finally {
+        btn.disabled = false;
+      }
+    });
     $("tpcancel").addEventListener("click", function () {dlg.close();});
     $("tpswap").addEventListener("click", function () {mode(!signup);});
     $("tpform").addEventListener("submit", submit);
@@ -43,7 +113,9 @@ window.TP = (function () {
     $("tptitle").textContent = s ? "Crée ton compte" : "Connexion";
     $("tpsubmit").textContent = s ? "Créer mon compte" : "Se connecter";
     $("tpswap").textContent = s ? "Déjà un compte ? Connecte-toi" : "Pas encore de compte ? Crée-le";
-    $("tpfp").hidden = !s; $("tpfc").hidden = !s;
+    $("tpfp").hidden = !s;
+    $("tpfc").hidden = !s;
+    $("tpforgot").hidden = s;
     $("tppass").autocomplete = s ? "new-password" : "current-password";
     $("tperr").textContent = "";
   }
