@@ -72,9 +72,9 @@ window.TP = (function () {
 
       err.textContent = "";
 
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
-        err.textContent = "Entre une adresse email valide.";
-        return;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      err.textContent = "Entre une adresse email valide.";
+      return;
       }
 
       if (!sb) {
